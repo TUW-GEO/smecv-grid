@@ -283,3 +283,107 @@ class SMECV_Grid_MR_v01(SMECV_Grid_v052):
     """SMECV grid on a 0.1° resolution"""
     def __init__(self, *args, **kwargs):
         super(SMECV_Grid_MR_v01, self).__init__(*args, resolution=.1, version="MR01.0", **kwargs)
+
+
+def earth_radius(lat):
+    """
+    Calculate radius of Earth assuming oblate spheroid defined by WGS84.
+
+    Parameters
+    ----------
+    lat : float or array_like
+        Geodetic latitude(s) in degrees.
+
+    Returns
+    -------
+    r : float or np.ndarray
+        Earth radius in meters.
+
+    Notes
+    -----
+    WGS84 equations 3-110 and 3-107:
+    https://earth-info.nga.mil/GandG/publications/tr8350.2/tr8350.2-a/Chapter%203.pdf
+    Based on:
+    https://gist.github.com/lgloege/6377b0d418982d2ec1c19d17c251f90e#file-area_grid-py
+    """
+    a = 6378137.0
+    b = 6356752.3142
+    e2 = 1.0 - (b ** 2 / a ** 2)
+
+    lat = np.deg2rad(lat)
+    lat_gc = np.arctan((1.0 - e2) * np.tan(lat))
+
+    r = (
+        (a * (1.0 - e2) ** 0.5)
+        / (1.0 - (e2 * np.cos(lat_gc) ** 2)) ** 0.5
+    )
+
+    return r
+
+
+def area_grid(lat, lon):
+    """
+    Calculate the area of each grid cell in square meters on a regular
+    latitude-longitude grid using the WGS84 oblate spheroid.
+
+    Parameters
+    ----------
+    lat : array_like
+        1D vector of latitudes in degrees.
+    lon : array_like
+        1D vector of longitudes in degrees.
+
+    Returns
+    -------
+    area : np.ndarray
+        Grid-cell area in square meters with shape ``(len(lat), len(lon))``.
+
+    Notes
+    -----
+    Based on:
+    https://gist.github.com/lgloege/6377b0d418982d2ec1c19d17c251f90e#file-area_grid-py
+    and https://github.com/chadagreene/CDT/blob/master/cdt/cdtarea.m
+    """
+    xlon, ylat = np.meshgrid(lon, lat)
+    r = earth_radius(ylat)
+
+    dlat = np.deg2rad(np.gradient(ylat, axis=0))
+    dlon = np.deg2rad(np.gradient(xlon, axis=1))
+
+    dy = dlat * r
+    dx = dlon * r * np.cos(np.deg2rad(ylat))
+
+    return np.abs(dy * dx)
+
+
+def latitudinal_area(lats=None, grid=None):
+    """
+    Area correction across each latitudinal band of a regular SMECV grid,
+    accounting for the WGS84 oblate spheroid shape of the Earth.
+
+    Parameters
+    ----------
+    lats : array_like, optional (default: None)
+        1D vector of latitudes in degrees. If None, the unique latitudes of
+        ``grid`` are used.
+    grid : CellGrid, optional (default: None)
+        Reference grid providing global longitudes (and latitudes when
+        ``lats`` is None). Defaults to ``SMECV_Grid_v052(subset_flag=None)``.
+
+    Returns
+    -------
+    lat_area : np.ndarray
+        Total grid-cell area in square meters for each latitude, with shape
+        ``(len(lats),)``.
+    """
+    if grid is None:
+        grid = SMECV_Grid_v052(subset_flag=None)
+    ccilat, ccilon = np.unique(grid.arrlat), np.unique(grid.arrlon)
+
+    if lats is None:
+        lats = ccilat
+
+    cciarea_grid = area_grid(lats, ccilon)
+    lat_area = np.nansum(cciarea_grid, axis=1)
+
+    return lat_area
