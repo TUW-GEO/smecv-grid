@@ -16,4 +16,11 @@ finally:
     del version, PackageNotFoundError
 
 
-from smecv_grid.grid import SMECV_Grid_v052, SMECV_Grid_MR_v01, SMECV_Grid_v042
+from smecv_grid.grid import (
+    SMECV_Grid_v052,
+    SMECV_Grid_MR_v01,
+    SMECV_Grid_v042,
+    earth_radius,
+    area_grid,
+    latitudinal_area,
+)
